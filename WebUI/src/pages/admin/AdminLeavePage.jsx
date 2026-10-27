@@ -197,7 +197,7 @@ export default function AdminLeavePage() {
       view: activeTab,
       status: statusFilter,
       leaveType: leaveTypeFilter,
-      dateRange,
+      dateRange: customDates.start && customDates.end ? "custom" : dateRange,
       startDate: customDates.start,
       endDate: customDates.end,
       requestedFrom: requestedDates.from,
@@ -565,11 +565,11 @@ export default function AdminLeavePage() {
                   )}
 
                   <CustomDropdown
-                    value={dateRange}
+                    value={customDates.start && customDates.end ? "all" : dateRange}
                     onChange={(val) => {
                       setDateRange(val);
+                      setCustomDates({ start: "", end: "" });
                       setPage(1);
-                      if (val !== "custom") setCustomDates({ start: "", end: "" });
                     }}
                     options={[
                       { label: "All Timelines", value: "all" },
@@ -579,7 +579,6 @@ export default function AdminLeavePage() {
                       { label: "Last Week", value: "last-week" },
                       { label: "Current Month", value: "current-month" },
                       { label: "Last Month", value: "last-month" },
-                      { label: "Custom Range", value: "custom" },
                     ]}
                     className="min-w-[160px]"
                     buttonClass="shadow-sm bg-slate-50 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest rounded-xl text-slate-700 border border-slate-100"
@@ -622,85 +621,79 @@ export default function AdminLeavePage() {
               )}
             </div>
 
-            {/* --- CUSTOM DATE INPUTS --- */}
-            {dateRange === "custom" && activeTab !== "quota" && (
-              <div className="flex flex-wrap items-center gap-3 p-4 bg-orange-50 border border-orange-100 rounded-[1.5rem] animate-in slide-in-from-top-2 duration-300">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-orange-600 ml-2">
-                    From:
-                  </span>
-                  <input
-                    type="date"
-                    className="bg-white px-4 py-2 rounded-xl border border-orange-200 text-xs font-bold outline-none focus:border-orange-500"
-                    value={customDates.start}
-                    onChange={(e) =>
-                      setCustomDates((prev) => ({ ...prev, start: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-orange-600">
-                    To:
-                  </span>
-                  <input
-                    type="date"
-                    className="bg-white px-4 py-2 rounded-xl border border-orange-200 text-xs font-bold outline-none focus:border-orange-500"
-                    value={customDates.end}
-                    onChange={(e) =>
-                      setCustomDates((prev) => ({ ...prev, end: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="ml-auto flex items-center gap-2 pr-4">
-                  <p className="text-[9px] font-bold text-orange-400 italic ml-auto mr-4">
-                    {activeTab === "requests"
-                      ? "Filtering by submission date"
-                      : "Filtering by leave start date"}
-                  </p>
-                </div>
-              </div>
-            )}
-            {showExtraFilters && (
+            {activeTab !== "quota" && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-2">
-                {/* REQUESTED DATE */}
+                {/* MAIN DATE RANGE */}
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-slate-500">Requested:</span>
+                  <span className="text-[10px] font-black uppercase text-slate-500">
+                    {activeTab === "requests" ? "Submitted:" : "Leave Date:"}
+                  </span>
                   <input
                     type="date"
-                    value={requestedDates.from}
-                    max={requestedDates.to || undefined}
-                    onChange={(e) => { setRequestedDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
+                    value={customDates.start}
+                    max={customDates.end || undefined}
+                    onChange={(e) => {
+                      setCustomDates((p) => ({ ...p, start: e.target.value }));
+                      setPage(1);
+                    }}
                     className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                   />
                   <span className="text-slate-400 text-xs font-black">to</span>
                   <input
                     type="date"
-                    value={requestedDates.to}
-                    min={requestedDates.from || undefined}
-                    onChange={(e) => { setRequestedDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
+                    value={customDates.end}
+                    min={customDates.start || undefined}
+                    onChange={(e) => {
+                      setCustomDates((p) => ({ ...p, end: e.target.value }));
+                      setPage(1);
+                    }}
                     className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                   />
                 </div>
 
-                {/* RESUME DATE */}
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-slate-500">Resume:</span>
-                  <input
-                    type="date"
-                    value={resumeDates.from}
-                    max={resumeDates.to || undefined}
-                    onChange={(e) => { setResumeDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
-                    className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
-                  />
-                  <span className="text-slate-400 text-xs font-black">to</span>
-                  <input
-                    type="date"
-                    value={resumeDates.to}
-                    min={resumeDates.from || undefined}
-                    onChange={(e) => { setResumeDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
-                    className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
-                  />
-                </div>
+                {showExtraFilters && (
+                  <>
+                    {/* REQUESTED DATE */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase text-slate-500">Requested:</span>
+                      <input
+                        type="date"
+                        value={requestedDates.from}
+                        max={requestedDates.to || undefined}
+                        onChange={(e) => { setRequestedDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
+                        className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
+                      />
+                      <span className="text-slate-400 text-xs font-black">to</span>
+                      <input
+                        type="date"
+                        value={requestedDates.to}
+                        min={requestedDates.from || undefined}
+                        onChange={(e) => { setRequestedDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
+                        className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
+                      />
+                    </div>
+
+                    {/* RESUME DATE */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase text-slate-500">Resume:</span>
+                      <input
+                        type="date"
+                        value={resumeDates.from}
+                        max={resumeDates.to || undefined}
+                        onChange={(e) => { setResumeDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
+                        className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
+                      />
+                      <span className="text-slate-400 text-xs font-black">to</span>
+                      <input
+                        type="date"
+                        value={resumeDates.to}
+                        min={resumeDates.from || undefined}
+                        onChange={(e) => { setResumeDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
+                        className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

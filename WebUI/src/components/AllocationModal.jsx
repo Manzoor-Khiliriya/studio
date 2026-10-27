@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import CommonModal, { InputGroup } from "./CommonModal";
 import CustomDropdown from "./CustomDropdown";
 import { toast } from "react-hot-toast";
@@ -12,9 +12,23 @@ export default function AllocationModal({ allocation, onClose, onSuccess }) {
     const [priorityOrder, setPriorityOrder] = useState(allocation.priorityOrder);
 
     // "reassign" = close current slot and start fresh | "edit" = just fix current slot
-    const [mode, setMode] = useState("reassign");
+    const [mode, setMode] = useState("edit");
 
     const [updateAllocation, { isLoading }] = useUpdateTaskAllocationMutation();
+    
+    useEffect(() => {
+        if (mode === "reassign") {
+            setHours(0);
+            setMinutes(0);
+            setSeconds(0);
+        } else {
+            const totalSeconds = allocation.todayAllocatedSeconds || 0;
+
+            setHours(Math.floor(totalSeconds / 3600));
+            setMinutes(Math.floor((totalSeconds % 3600) / 60));
+            setSeconds(totalSeconds % 60);
+        }
+    }, [mode, allocation.todayAllocatedSeconds]);
 
     const handleSave = async () => {
         try {
@@ -61,18 +75,17 @@ export default function AllocationModal({ allocation, onClose, onSuccess }) {
                 {/* MODE TOGGLE */}
                 <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
                     {[
-                        { key: "reassign", label: "Assign Again" },
                         { key: "edit", label: "Fix Current" },
+                        { key: "reassign", label: "Assign Again" },
                     ].map((m) => (
                         <button
                             key={m.key}
                             type="button"
                             onClick={() => setMode(m.key)}
-                            className={`py-2 rounded-lg text-[11px] font-black uppercase transition-all cursor-pointer ${
-                                mode === m.key
-                                    ? "bg-white text-orange-600 shadow-sm"
-                                    : "text-slate-500 hover:text-slate-700"
-                            }`}
+                            className={`py-2 rounded-lg text-[11px] font-black uppercase transition-all cursor-pointer ${mode === m.key
+                                ? "bg-white text-orange-600 shadow-sm"
+                                : "text-slate-500 hover:text-slate-700"
+                                }`}
                         >
                             {m.label}
                         </button>

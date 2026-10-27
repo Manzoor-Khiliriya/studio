@@ -4,7 +4,7 @@ import { toast } from 'react-hot-toast';
 import CommonModal, { InputGroup } from "./CommonModal";
 
 // Import mutations directly into the modal
-import { useApplyLeaveMutation, useUpdateLeaveMutation } from '../services/leaveApi';
+import { useApplyLeaveMutation, useGetLeaveBalancesQuery, useUpdateLeaveMutation } from '../services/leaveApi';
 import CustomDropdown from "./CustomDropdown";
 
 const LeaveModal = ({ isOpen, onClose, initialData }) => {
@@ -18,6 +18,18 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
 
   const [applyLeave, { isLoading: isApplying }] = useApplyLeaveMutation();
   const [updateLeave, { isLoading: isUpdating }] = useUpdateLeaveMutation();
+  // When admin edits someone else's leave, show THAT employee's balance
+  const targetUserId =
+    initialData?.user?._id ||
+    (typeof initialData?.user === "string" ? initialData.user : undefined);
+
+  const { data: balances, isFetching: isBalanceLoading } =
+    useGetLeaveBalancesQuery(targetUserId, {
+      skip: !isOpen,
+      refetchOnMountOrArgChange: true,
+    });
+
+  const selectedBalance = balances?.[formData.type];
 
   useEffect(() => {
     if (initialData && isOpen) {
@@ -45,6 +57,15 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
   const handleSubmit = async () => {
     if (!formData.reason) {
       toast.error("Leave reason is required");
+      return;
+    }
+
+    if (
+      selectedBalance &&
+      !selectedBalance.unlimited &&
+      selectedBalance.remaining <= 0
+    ) {
+      toast.error(`No ${formData.type} balance available`);
       return;
     }
 
@@ -99,6 +120,35 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
             buttonClass="form-input text-xs font-bold pl-10"
           />
         </InputGroup>
+
+        <div className="px-4 py-3 rounded-2xl bg-orange-50 border border-orange-100">
+          {isBalanceLoading || !selectedBalance ? (
+            <p className="text-[10px] font-black uppercase tracking-widest text-orange-400">
+              Checking balance...
+            </p>
+          ) : selectedBalance.unlimited ? (
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+              {formData.type}: no balance limit
+            </p>
+          ) : (
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                {formData.type} balance
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span
+                  className={`text-2xl font-black tabular-nums ${selectedBalance.remaining <= 0 ? "text-rose-500" : "text-orange-500"
+                    }`}
+                >
+                  {selectedBalance.remaining}
+                </span>
+                <span className="text-[10px] font-black uppercase text-slate-400">
+                  / {selectedBalance.total} days left
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <InputGroup label="Start Date *">

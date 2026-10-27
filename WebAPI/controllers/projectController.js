@@ -281,21 +281,25 @@ exports.getAllProjects = async (req, res) => {
                 task._id,
               );
 
+              const totalConsumedHours =
+                Number(projectTime.totalConsumedHours) || 0;
+
+              // Calculate percentage using project-level totals
+              const progressPercent =
+                totalAllocatedTime > 0
+                  ? (totalConsumedHours / totalAllocatedTime) * 100
+                  : 0;
+
               return {
                 ...taskData,
-
                 allocatedTime: totalAllocatedTime,
-
                 totalConsumedSeconds: projectTime.totalConsumedSeconds,
-
-                totalConsumedHours: projectTime.totalConsumedHours,
-
+                totalConsumedHours,
                 totalRawConsumedSeconds: projectTime.totalRawConsumedSeconds,
-
                 totalRawConsumedHours: projectTime.totalRawConsumedHours,
-
+                progressPercent,
+                isOverBudget: totalConsumedHours > totalAllocatedTime,
                 liveStatus: projectTime.liveStatus,
-
                 isProjectTimeSummary: true,
               };
             }

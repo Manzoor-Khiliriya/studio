@@ -23,7 +23,10 @@ const formatHoursAndMinutes = (hours) => {
 };
 
 const renderUtilization = (task) => {
-  const progress = Math.min(task.progressPercent || 0, 100);
+  const progress = Math.min(
+    Math.max(Number(task.progressPercent) || 0, 0),
+    100
+  );
   const isWarning = task.isOverBudget || progress > 90;
 
   return (
@@ -41,19 +44,17 @@ const renderUtilization = (task) => {
           className={`text-[10px] font-black ${isWarning ? "text-rose-600" : "text-emerald-600"
             }`}
         >
-          {Math.round(task.progressPercent || 0)}%
+          {Math.round(progress)}%
         </span>
       </div>
 
       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
         <div
           className={`h-full transition-all duration-700 rounded-full ${isWarning
-              ? "bg-rose-500 animate-pulse"
-              : "bg-emerald-500"
+            ? "bg-rose-500 animate-pulse"
+            : "bg-emerald-500"
             }`}
-          style={{
-            width: `${Math.min(Math.max(task.progressPercent || 0, 0), 100)}%`,
-          }}
+          style={{ width: `${progress}%` }}
         />
       </div>
     </div>

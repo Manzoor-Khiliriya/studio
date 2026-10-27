@@ -9,6 +9,7 @@ router.use(authenticate);
 router.post("/apply", leaveController.applyLeave);
 router.get("/my-leaves", leaveController.getMyLeaves);
 router.put("/update/:id", leaveController.updateLeave);
+router.get("/balances", leaveController.getLeaveBalances);
 
 router.get("/all", authorize(ROLE.ADMIN, ROLE.MANAGER, ROLE.GAD_MANAGER, ROLE.GAD_EMPLOYEE, ROLE.HR_MANAGER, ROLE.HR_EMPLOYEE), leaveController.getAllLeaves);
 router.patch("/process/:id", authorize(ROLE.ADMIN, ROLE.HR_MANAGER, ROLE.GAD_MANAGER, ROLE.MANAGER), leaveController.processLeave);

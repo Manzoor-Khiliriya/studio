@@ -391,7 +391,7 @@ export default function MyLeaveSection() {
                                             value={limit.toString()}
                                             onChange={(val) => {
                                                 setLimit(Number(val));
-                                                setCurrentPage(1);
+                                                setPage(1);
                                             }}
                                             options={[5, 10, 25, 50].map((v) => ({
                                                 label: `${v}`,

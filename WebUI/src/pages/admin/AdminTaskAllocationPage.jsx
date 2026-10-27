@@ -8,6 +8,7 @@ import AllocationModal from "../../components/AllocationModal";
 import useDebounce from "../../hooks/useDebounce";
 import { HiOutlineXMark } from "react-icons/hi2";
 import { useNavigate } from "react-router-dom";
+import TruncateText from "../../components/TruncateText";
 
 const getTodayStr = () => {
   const now = new Date();
@@ -207,10 +208,15 @@ export default function AdminTaskAllocationPage() {
                                     }`}
                                   title="View task details"
                                 >
-                                  <td className="w-[13%] px-2 py-2 align-middle">
-                                    <span className="text-[10px] mr-2 font-black text-slate-700 uppercase truncate">
+                                  <td className="w-[13%] px-2 py-2 flex items-center  gap-2">
+                                    {/* <span className="text-[10px] mr-2 font-black text-slate-700 uppercase truncate">
                                       {allocation.task?.project?.title}
-                                    </span>
+                                    </span> */}
+                                    <TruncateText
+                                      maxWidth="max-w-[95px]"
+                                      text={allocation?.task?.project?.title || ""}
+                                      className="text-[10px] font-black text-slate-700 uppercase"
+                                    />
                                     {allocation.slotCount > 1 && (
                                       <span className="shrink-0 text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
                                         Slot {allocation.slotIndex}
@@ -219,9 +225,14 @@ export default function AdminTaskAllocationPage() {
                                   </td>
                                   <td className="w-[18%] px-1 py-2 align-middle">
                                     <div className="flex items-center gap-2">
-                                      <p className="text-[10px] font-black text-slate-700 uppercase truncate">
+                                      {/* <p className="text-[10px] font-black text-slate-700 uppercase truncate">
                                         {allocation.task?.title}
-                                      </p>
+                                      </p> */}
+                                      <TruncateText
+                                        maxWidth="max-w-[105px]"
+                                        text={allocation?.task?.title || ""}
+                                        className="text-[10px] font-black text-slate-700 uppercase"
+                                      />
                                       {allocation.isCurrentlyWorking && (
                                         <span className="inline-flex shrink-0 items-center gap-1 text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                                           <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse inline-block" />

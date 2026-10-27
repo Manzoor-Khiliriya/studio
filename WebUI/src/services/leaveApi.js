@@ -114,6 +114,13 @@ export const leaveApiSlice = apiSlice.injectEndpoints({
         { type: "Leave", id: "PARTIAL-LIST" },
       ],
     }),
+    getLeaveBalances: builder.query({
+      query: (userId) => ({
+        url: "/leaves/balances",
+        params: userId ? { userId } : undefined,
+      }),
+      providesTags: [{ type: "Leave", id: "PARTIAL-LIST" }],
+    }),
   }),
 });
 
@@ -128,4 +135,5 @@ export const {
   useUpdateLeaveSettingsMutation,
   useGetLeaveCalendarQuery,
   useAdjustAnnualLeaveMutation,
+  useGetLeaveBalancesQuery
 } = leaveApiSlice;

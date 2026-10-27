@@ -43,7 +43,7 @@ const emitEvent = (req, event, data, userId = null) => {
 };
 
 const getTakenDays = async (userId, type, currentYearOnly = true) => {
-  let query = { user: userId, status: "Approved", type };
+  let query = { user: userId, status: { $in: ["Approved", "Pending"] }, type };
 
   if (currentYearOnly) {
     const year = new Date().getFullYear();
@@ -1319,6 +1319,76 @@ exports.updateEarnedAdjustment = async (req, res) => {
       message: `${leaveType} adjustment updated`,
       balance,
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ✅ GET LEAVE BALANCES (for the Apply Leave modal)
+exports.getLeaveBalances = async (req, res) => {
+  try {
+    // Employees always get their own; Admin/HR may pass ?userId= (editing someone's leave)
+    let targetUserId = req.user._id;
+    if (req.query.userId && ["Admin", "Hr Manager"].includes(req.user.role)) {
+      targetUserId = req.query.userId;
+    }
+
+    const year = now().getFullYear();
+    const settings = await LeaveSetting.find();
+    const balances = {};
+
+    // Earned Leave (accrual based)
+    const earnedSetting = settings.find((s) => s.leaveType === "Earned Leave");
+    const earnedDoc = await LeaveBalance.findOne({
+      user: targetUserId,
+      year,
+      type: "Earned Leave",
+    });
+
+    const earned = earnedDoc?.earned || 0;
+    const carryForwardLimited = Math.min(
+      earnedDoc?.carriedForward || 0,
+      earnedSetting?.carryForwardLimit || 0,
+    );
+    const earnedTaken = await getTakenDays(targetUserId, "Earned Leave", false);
+    const totalAvailable =
+      earned + carryForwardLimited + (earnedDoc?.initialAdjustment || 0);
+
+    balances["Earned Leave"] = {
+      total: +totalAvailable.toFixed(1),
+      taken: earnedTaken,
+      remaining: +Math.max(0, totalAvailable - earnedTaken).toFixed(1),
+      unlimited: false,
+    };
+
+    // Quota based types
+    const quotaTypes = [
+      "Casual Leave",
+      "Sick Leave",
+      "Bereavement Leave",
+      "Paternity Leave",
+      "Maternity Leave",
+    ];
+
+    for (const t of quotaTypes) {
+      const setting = settings.find((s) => s.leaveType === t);
+      const adjustment = await getLeaveTypeAdjustment(targetUserId, t);
+      const quota = (setting?.yearlyQuota || 10) + adjustment;
+      const taken = await getTakenDays(targetUserId, t, true);
+
+      balances[t] = {
+        total: quota,
+        taken,
+        remaining: Math.max(0, quota - taken),
+        unlimited: false,
+      };
+    }
+
+    // No limit
+    balances["LOP"] = { unlimited: true };
+    balances["Compensatory Off"] = { unlimited: true };
+
+    res.json(balances);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

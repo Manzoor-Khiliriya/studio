@@ -210,11 +210,11 @@ export default function ClockInOut({
         variant="error"
       />
 
-      <FloatingTimer
+      {/* <FloatingTimer
         seconds={totalSeconds}
         isRunning={!!activeTimer && !isPaused}
         isBreak={isPaused}
-      />
+      /> */}
     </>
   );
 }
