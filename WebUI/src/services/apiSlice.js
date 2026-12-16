@@ -15,7 +15,7 @@ export const apiSlice = createApi({
   tagTypes: [
     "Task",
     "Project",
-    "Attendance",a
+    "Attendance",
     "User",
     "Employee",
     "TimeLog",
