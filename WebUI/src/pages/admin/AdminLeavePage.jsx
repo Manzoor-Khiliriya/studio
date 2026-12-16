@@ -158,18 +158,15 @@ export default function AdminLeavePage() {
   const [adjustType, setAdjustType] = useState(null); // 🔥 added
   const [adjustValue, setAdjustValue] = useState(0);
 
-  // Filter State
   const [dateRange, setDateRange] = useState(
     location.state?.dateRange || "current-week"
   );
   const [customDates, setCustomDates] = useState({ start: "", end: "" });
 
-  // Modals State
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedLeave, setSelectedLeave] = useState(null);
 
-  // Unified Confirm Modal State
   const [confirmConfig, setConfirmConfig] = useState({
     isOpen: false,
     id: null,
@@ -188,7 +185,7 @@ export default function AdminLeavePage() {
     searchQuery.length > 1 ? searchQuery : "",
     400,
   );
-  // RTK Query
+
   const { data, isLoading, isFetching, refetch } = useGetAllLeavesQuery(
     {
       search: debouncedSearch,
@@ -209,7 +206,7 @@ export default function AdminLeavePage() {
   );
 
   const { data: leaveSettings } = useGetLeaveSettingsQuery(undefined, {
-    skip: !isSettingsOpen, // only fetch when the modal is actually open
+    skip: !isSettingsOpen,
   });
 
   const [processLeave, { isLoading: isProcessing }] = useProcessLeaveMutation();
@@ -237,7 +234,10 @@ export default function AdminLeavePage() {
   useSocketEvents({
     onLeaveChange: refetch,
   });
-  // --- CSV EXPORT LOGIC ---
+
+  const isRangeActive =
+    !!(customDates.start && customDates.end) || dateRange !== "all";
+
   const handleExportCSV = () => {
     if (!data?.leaves || data.leaves.length === 0) {
       return toast.error("No data available to export");
@@ -253,7 +253,38 @@ export default function AdminLeavePage() {
       })
       .replace(/ /g, "-");
 
-    const fileName = `leave_report_${activeTab}_${date}.csv`;
+    const slug = (s) =>
+      String(s)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+    const nameParts = ["leave_report", slug(activeTab)];
+
+    if (activeTab !== "quota") {
+      // main date filter
+      if (customDates.start && customDates.end) {
+        nameParts.push(`${customDates.start}_to_${customDates.end}`);
+      } else {
+        nameParts.push(slug(dateRange));
+      }
+
+      if (leaveTypeFilter !== "All") nameParts.push(slug(leaveTypeFilter));
+      if (statusFilter !== "All") nameParts.push(slug(statusFilter));
+
+      if (requestedDates.from || requestedDates.to) {
+        nameParts.push(`requested_${requestedDates.from || "start"}_to_${requestedDates.to || "end"}`);
+      }
+      if (resumeDates.from || resumeDates.to) {
+        nameParts.push(`resume_${resumeDates.from || "start"}_to_${resumeDates.to || "end"}`);
+      }
+    }
+
+    if (debouncedSearch) nameParts.push(`search-${slug(debouncedSearch)}`);
+
+    nameParts.push(date);
+    const fileName = `${nameParts.join("_")}.csv`;
 
     if (activeTab === "quota") {
       // 1. Define detailed headers
@@ -318,7 +349,8 @@ export default function AdminLeavePage() {
         "Requested On",
         "Start Date",
         "End Date",
-        "Duration",
+        "Total Duration",
+        ...(activeTab !== "requests" && isRangeActive ? ["Cut Off Days"] : []),
         "Resume Date",
         "Status",
       ];
@@ -326,7 +358,7 @@ export default function AdminLeavePage() {
       const rows = data.leaves.map((r) => [
         r.user?.name || "N/A",
         r.user?.employee?.employeeCode || "N/A",
-        r.type || "N/A",
+        (r.type || "N/A") + (r.isHalfDay ? ` (Half Day - ${r.halfDaySession})` : ""),
         new Date(r.createdAt).toLocaleDateString("en-IN", {
           timeZone: "Asia/Kolkata",
         }),
@@ -337,6 +369,9 @@ export default function AdminLeavePage() {
           timeZone: "Asia/Kolkata",
         }),
         `${r.duration ?? 0} days`,
+        ...(activeTab !== "requests" && isRangeActive
+          ? [r.daysInRange != null ? `${r.daysInRange} days` : "-"]
+          : []),
         r.resumeDate
           ? new Date(r.resumeDate).toLocaleDateString("en-IN", {
             timeZone: "Asia/Kolkata",
@@ -459,15 +494,15 @@ export default function AdminLeavePage() {
         handleOpenDelete,
       );
     if (activeTab === "quota")
-      return getQuotaColumns((row, type) => { // 🔥 changed signature
+      return getQuotaColumns((row, type) => {
         setAdjustUser(row);
         setAdjustType(type);
         setAdjustValue(row.balances?.[type]?.adjustment || 0);
       });
     if (activeTab === "compensatory-off")
-      return getCompensatoryOffColumns();
-    return getCasualLopColumns();
-  }, [activeTab]);
+      return getCompensatoryOffColumns(isRangeActive);
+    return getCasualLopColumns(isRangeActive);
+  }, [activeTab, isRangeActive]);
 
   const leaves = data?.view === activeTab ? data.leaves : null;
   const paginationData = data?.pagination || { totalLeaves: 0, totalPages: 1 };
@@ -526,7 +561,7 @@ export default function AdminLeavePage() {
 
               {activeTab !== "quota" && (
                 <div className="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-full md:w-auto">
-                  {activeTab === "leave-history" && (
+                  {(activeTab === "leave-history" || activeTab === "requests") && (
                     <CustomDropdown
                       value={leaveTypeFilter}
                       onChange={(val) => { setLeaveTypeFilter(val); setPage(1); }}
@@ -660,7 +695,11 @@ export default function AdminLeavePage() {
                         type="date"
                         value={requestedDates.from}
                         max={requestedDates.to || undefined}
-                        onChange={(e) => { setRequestedDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
+                        onChange={(e) => {
+                          setRequestedDates((p) => ({ ...p, from: e.target.value }));
+                          if (!(customDates.start && customDates.end)) setDateRange("all");
+                          setPage(1);
+                        }}
                         className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                       />
                       <span className="text-slate-400 text-xs font-black">to</span>
@@ -668,7 +707,11 @@ export default function AdminLeavePage() {
                         type="date"
                         value={requestedDates.to}
                         min={requestedDates.from || undefined}
-                        onChange={(e) => { setRequestedDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
+                        onChange={(e) => {
+                          setRequestedDates((p) => ({ ...p, to: e.target.value }));
+                          if (!(customDates.start && customDates.end)) setDateRange("all");
+                          setPage(1);
+                        }}
                         className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                       />
                     </div>
@@ -680,7 +723,11 @@ export default function AdminLeavePage() {
                         type="date"
                         value={resumeDates.from}
                         max={resumeDates.to || undefined}
-                        onChange={(e) => { setResumeDates((p) => ({ ...p, from: e.target.value })); setPage(1); }}
+                        onChange={(e) => {
+                          setResumeDates((p) => ({ ...p, from: e.target.value }));
+                          if (!(customDates.start && customDates.end)) setDateRange("all");
+                          setPage(1);
+                        }}
                         className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                       />
                       <span className="text-slate-400 text-xs font-black">to</span>
@@ -688,7 +735,11 @@ export default function AdminLeavePage() {
                         type="date"
                         value={resumeDates.to}
                         min={resumeDates.from || undefined}
-                        onChange={(e) => { setResumeDates((p) => ({ ...p, to: e.target.value })); setPage(1); }}
+                        onChange={(e) => {
+                          setResumeDates((p) => ({ ...p, to: e.target.value }));
+                          if (!(customDates.start && customDates.end)) setDateRange("all");
+                          setPage(1);
+                        }}
                         className="bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-orange-500"
                       />
                     </div>

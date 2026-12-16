@@ -259,6 +259,20 @@ exports.getAllProjects = async (req, res) => {
       holidaySet = new Set(holidays.map((h) => formatDate(h.date)));
     }
 
+    const allocatedTotals = await Task.aggregate([
+      {
+        $match: {
+          project: { $in: projects.map((p) => p._id) },
+          isDefault: { $ne: true },
+        },
+      },
+      { $group: { _id: "$project", total: { $sum: "$allocatedTime" } } },
+    ]);
+
+    const allocatedByProject = new Map(
+      allocatedTotals.map((r) => [String(r._id), r.total]),
+    );
+
     let projectsWithStatus = await Promise.all(
       projects.map(async (project) => {
         const projectData = project.toObject();
@@ -268,13 +282,8 @@ exports.getAllProjects = async (req, res) => {
             const taskData = task.toObject();
 
             if (task.isDefault) {
-              const totalAllocatedTime = (project.tasks || [])
-                .filter((projectTask) => !projectTask.isDefault)
-                .reduce(
-                  (total, projectTask) =>
-                    total + (Number(projectTask.allocatedTime) || 0),
-                  0,
-                );
+              const totalAllocatedTime =
+                allocatedByProject.get(String(project._id)) || 0;
 
               const projectTime = await getDefaultTaskProjectTime(
                 project._id,
@@ -287,7 +296,9 @@ exports.getAllProjects = async (req, res) => {
               // Calculate percentage using project-level totals
               const progressPercent =
                 totalAllocatedTime > 0
-                  ? (totalConsumedHours / totalAllocatedTime) * 100
+                  ? +((totalConsumedHours / totalAllocatedTime) * 100).toFixed(
+                      1,
+                    )
                   : 0;
 
               return {
@@ -304,8 +315,29 @@ exports.getAllProjects = async (req, res) => {
               };
             }
 
+            const totalConsumedSeconds = (task.timeLogs || [])
+              .filter((log) => log.logType === "work")
+              .reduce(
+                (sum, log) => sum + (Number(log.durationSeconds) || 0),
+                0,
+              );
+
+            const totalConsumedHours = totalConsumedSeconds / 3600;
+
+            const allocatedTime = Number(task.allocatedTime) || 0;
+
+            const progressPercent =
+              allocatedTime > 0
+                ? +((totalConsumedHours / allocatedTime) * 100).toFixed(1)
+                : 0;
+
             return {
               ...taskData,
+              allocatedTime,
+              totalConsumedSeconds,
+              totalConsumedHours,
+              progressPercent,
+              isOverBudget: totalConsumedHours > allocatedTime,
               liveStatus: task.liveStatus,
             };
           }),

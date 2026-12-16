@@ -798,6 +798,13 @@ export default function EmployeeDetailPage() {
                   }
                 />
               )}
+              {role !== "Admin" && (
+                <ContactItem
+                  icon={<HiOutlineUser />}
+                  label="Employee Type"
+                  value={employee?.employeeType}
+                />
+              )}
             </div>
           </div>
         </div>

@@ -121,6 +121,12 @@ export const leaveApiSlice = apiSlice.injectEndpoints({
       }),
       providesTags: [{ type: "Leave", id: "PARTIAL-LIST" }],
     }),
+    getLeaveDaysPreview: builder.query({
+      query: (params) => ({
+        url: "/leaves/calculate-days",
+        params,
+      }),
+    }),
   }),
 });
 
@@ -135,5 +141,6 @@ export const {
   useUpdateLeaveSettingsMutation,
   useGetLeaveCalendarQuery,
   useAdjustAnnualLeaveMutation,
-  useGetLeaveBalancesQuery
+  useGetLeaveBalancesQuery,
+  useGetLeaveDaysPreviewQuery,
 } = leaveApiSlice;

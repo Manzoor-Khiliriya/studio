@@ -51,6 +51,13 @@ const leaveSchema = new mongoose.Schema(
       required: true,
     },
 
+    isHalfDay: { type: Boolean, default: false },
+    halfDaySession: {
+      type: String,
+      enum: ["First Half", "Second Half"],
+      default: undefined,
+    },
+
     approvedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -121,6 +128,16 @@ leaveSchema.pre("validate", function () {
 
   if (this.resumeDate && this.resumeDate <= this.endDate) {
     throw new Error("Resume date must be after the end date");
+  }
+
+  if (this.isHalfDay) {
+    if (!this.halfDaySession) throw new Error("Half day session is required");
+    if (
+      new Date(this.startDate).toDateString() !==
+      new Date(this.endDate).toDateString()
+    ) {
+      throw new Error("Half day leave must be a single date");
+    }
   }
 });
 

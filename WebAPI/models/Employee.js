@@ -15,6 +15,11 @@ const employeeSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    employeeType: {
+      type: String,
+      enum: ["Probation", "Permanent", null],
+      default: null,
+    },
     departments: [
       {
         type: mongoose.Schema.Types.ObjectId,

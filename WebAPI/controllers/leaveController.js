@@ -4,6 +4,7 @@ const LeaveSetting = require("../models/LeaveSetting");
 const {
   calculateLeaveDays,
   hasLeaveOverlap,
+  getLeaveDays,
 } = require("../utils/leaveHelpers");
 const sendNotification = require("../utils/notifier");
 const { emitDashboardUpdate, emitToLeaveUsers } = require("../utils/socket");
@@ -31,6 +32,33 @@ const applyExtraDateFilters = (query, q) => {
   return query;
 };
 
+const withRangeDays = (leaves, filterStart, filterEnd) =>
+  Promise.all(
+    leaves.map(async (l) => {
+      if (l.isHalfDay) {
+        const d = new Date(l.startDate);
+        const inside =
+          !(filterStart && filterEnd) || (d >= filterStart && d <= filterEnd);
+        return {
+          ...l,
+          duration: 0.5,
+          daysInRange: filterStart && filterEnd ? (inside ? 0.5 : 0) : null,
+        };
+      }
+
+      const full = await calculateLeaveDays(l.startDate, l.endDate);
+      let daysInRange = null; // null = no range filter active
+
+      if (filterStart && filterEnd) {
+        const s = new Date(Math.max(new Date(l.startDate), filterStart));
+        const e = new Date(Math.min(new Date(l.endDate), filterEnd));
+        daysInRange = s <= e ? await calculateLeaveDays(s, e) : 0;
+      }
+
+      return { ...l, duration: full, daysInRange };
+    }),
+  );
+
 const emitEvent = (req, event, data, userId = null) => {
   const io = req.app.get("socketio");
   if (!io) return;
@@ -57,7 +85,7 @@ const getTakenDays = async (userId, type, currentYearOnly = true) => {
   let total = 0;
 
   for (const l of leaves) {
-    total += await calculateLeaveDays(l.startDate, l.endDate);
+    total += await getLeaveDays(l);
   }
 
   return total;
@@ -139,13 +167,19 @@ exports.getMyLeaves = async (req, res) => {
     const history = await Promise.all(
       leaves.map(async (l) => ({
         ...l.toObject(),
-        businessDays: await calculateLeaveDays(l.startDate, l.endDate),
+        businessDays: await getLeaveDays(l),
       })),
     );
+
+    const myEmployee = await Employee.findOne({ user: userId })
+      .select("employeeType")
+      .lean();
+    const isProbation = myEmployee?.employeeType === "Probation";
 
     // 📦 RESPONSE (UNCHANGED STRUCTURE)
     res.json({
       history,
+      canApplyLeave: !isProbation,
       balances: {
         earnedLeave: balances["Earned Leave"],
       },
@@ -165,23 +199,62 @@ exports.getMyLeaves = async (req, res) => {
 //
 exports.applyLeave = async (req, res) => {
   try {
-    const { type, startDate, endDate, resumeDate, reason } = req.body;
+    const {
+      type,
+      startDate,
+      endDate,
+      resumeDate,
+      reason,
+      isHalfDay,
+      halfDaySession,
+    } = req.body;
     const userId = req.user._id;
+    const employee = await Employee.findOne({ user: userId });
+    if (employee?.employeeType === "Probation") {
+      return res.status(403).json({
+        message: "Leave cannot be applied during the probation period",
+      });
+    }
 
-    const requestedDays = await calculateLeaveDays(startDate, endDate);
+    if (isHalfDay) {
+      if (!["First Half", "Second Half"].includes(halfDaySession)) {
+        return res
+          .status(400)
+          .json({ message: "Select First Half or Second Half" });
+      }
+      if (
+        new Date(startDate).toDateString() !== new Date(endDate).toDateString()
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Half day leave must be a single date" });
+      }
+      if ((await calculateLeaveDays(startDate, startDate)) === 0) {
+        return res.status(400).json({
+          message: "Half day cannot be applied on a weekend or holiday",
+        });
+      }
+    }
+
+    const requestedDays = isHalfDay
+      ? 0.5
+      : await calculateLeaveDays(startDate, endDate);
 
     const existing = await Leave.find({
       user: userId,
       status: { $ne: "Rejected" },
     });
-    if (hasLeaveOverlap(existing, startDate, endDate)) {
+    if (
+      hasLeaveOverlap(existing, startDate, endDate, {
+        isHalfDay,
+        halfDaySession,
+      })
+    ) {
       return res.status(400).json({ message: "Overlap with existing leave." });
     }
 
     if (!resumeDate) {
-      return res.status(400).json({
-        message: "Resume date is required",
-      });
+      return res.status(400).json({ message: "Resume date is required" });
     }
 
     if (new Date(resumeDate) <= new Date(endDate)) {
@@ -239,9 +312,6 @@ exports.applyLeave = async (req, res) => {
       }
     }
 
-    const employee = await Employee.findOne({
-      user: userId,
-    });
     const managerId = employee.manager;
     const adminIds = employee.admin || [];
     const hrId = employee.hrManager;
@@ -257,6 +327,8 @@ exports.applyLeave = async (req, res) => {
       startDate,
       endDate,
       resumeDate,
+      isHalfDay: !!isHalfDay,
+      halfDaySession: isHalfDay ? halfDaySession : undefined,
       reason,
       approvalFlow,
       currentLevel: 0,
@@ -405,7 +477,7 @@ exports.getAllLeaves = async (req, res) => {
       const processedLeaves = await Promise.all(
         leaves.map(async (leave) => ({
           ...leave,
-          duration: await calculateLeaveDays(leave.startDate, leave.endDate),
+          duration: await getLeaveDays(leave),
         })),
       );
 
@@ -456,6 +528,13 @@ exports.getAllLeaves = async (req, res) => {
       }
 
       if (status && status !== "All") query.status = status;
+
+      if (leaveType === "exclude-special") {
+        query.type = { $nin: ["LOP", "Compensatory Off"] };
+      } else if (leaveType && leaveType !== "All") {
+        query.type = leaveType;
+      }
+
       if (search) {
         const users = await User.find({
           name: { $regex: search, $options: "i" },
@@ -478,7 +557,7 @@ exports.getAllLeaves = async (req, res) => {
       const processedLeaves = await Promise.all(
         leaves.map(async (l) => ({
           ...l,
-          duration: await calculateLeaveDays(l.startDate, l.endDate),
+          duration: await getLeaveDays(l),
         })),
       );
 
@@ -555,11 +634,10 @@ exports.getAllLeaves = async (req, res) => {
         .limit(parseInt(limit))
         .lean();
 
-      const processedLeaves = await Promise.all(
-        leaves.map(async (leave) => ({
-          ...leave,
-          duration: await calculateLeaveDays(leave.startDate, leave.endDate),
-        })),
+      const processedLeaves = await withRangeDays(
+        leaves,
+        filterStart,
+        filterEnd,
       );
 
       return res.json({
@@ -578,7 +656,11 @@ exports.getAllLeaves = async (req, res) => {
       let query = { type: { $in: ["LOP"] }, status: "Approved" };
 
       if (filterStart && filterEnd) {
-        query.startDate = { $gte: filterStart, $lte: filterEnd };
+        query.$or = [
+          { startDate: { $gte: filterStart, $lte: filterEnd } },
+          { endDate: { $gte: filterStart, $lte: filterEnd } },
+          { startDate: { $lte: filterStart }, endDate: { $gte: filterEnd } },
+        ];
       }
 
       if (search) {
@@ -602,12 +684,7 @@ exports.getAllLeaves = async (req, res) => {
         .limit(parseInt(limit))
         .lean();
 
-      const leaves = await Promise.all(
-        leavesRaw.map(async (l) => ({
-          ...l,
-          duration: await calculateLeaveDays(l.startDate, l.endDate),
-        })),
-      );
+      const leaves = await withRangeDays(leavesRaw, filterStart, filterEnd);
 
       return res.json({
         view: "lop/lwp",
@@ -624,7 +701,11 @@ exports.getAllLeaves = async (req, res) => {
       let query = { type: { $in: ["Compensatory Off"] }, status: "Approved" };
 
       if (filterStart && filterEnd) {
-        query.startDate = { $gte: filterStart, $lte: filterEnd };
+        query.$or = [
+          { startDate: { $gte: filterStart, $lte: filterEnd } },
+          { endDate: { $gte: filterStart, $lte: filterEnd } },
+          { startDate: { $lte: filterStart }, endDate: { $gte: filterEnd } },
+        ];
       }
 
       if (search) {
@@ -648,12 +729,7 @@ exports.getAllLeaves = async (req, res) => {
         .limit(parseInt(limit))
         .lean();
 
-      const leaves = await Promise.all(
-        leavesRaw.map(async (l) => ({
-          ...l,
-          duration: await calculateLeaveDays(l.startDate, l.endDate),
-        })),
-      );
+      const leaves = await withRangeDays(leavesRaw, filterStart, filterEnd);
 
       return res.json({
         view: "compensatory-off",
@@ -974,16 +1050,18 @@ exports.processLeave = async (req, res) => {
         _id: { $ne: leave._id },
       });
 
-      if (hasLeaveOverlap(existing, leave.startDate, leave.endDate)) {
+      if (
+        hasLeaveOverlap(existing, leave.startDate, leave.endDate, {
+          isHalfDay: leave.isHalfDay,
+          halfDaySession: leave.halfDaySession,
+        })
+      ) {
         return res.status(400).json({
           message: "Cannot approve. Overlaps with another leave.",
         });
       }
 
-      const requestedDays = await calculateLeaveDays(
-        leave.startDate,
-        leave.endDate,
-      );
+      const requestedDays = await getLeaveDays(leave);
 
       const setting = await LeaveSetting.findOne({ leaveType: leave.type });
 
@@ -1021,7 +1099,7 @@ exports.processLeave = async (req, res) => {
 
         let taken = 0;
         for (const l of existingLeaves) {
-          taken += await calculateLeaveDays(l.startDate, l.endDate);
+          taken += await getLeaveDays(l);
         }
 
         const totalAvailable =
@@ -1044,7 +1122,7 @@ exports.processLeave = async (req, res) => {
 
         let taken = 0;
         for (const l of existingLeaves) {
-          taken += await calculateLeaveDays(l.startDate, l.endDate);
+          taken += await getLeaveDays(l);
         }
 
         const adjustment = await getLeaveTypeAdjustment(leave.user, leave.type); // 🔥 added
@@ -1124,6 +1202,36 @@ exports.updateLeave = async (req, res) => {
       ...req.body,
     };
 
+    if (!updatedLeave.isHalfDay) updatedLeave.halfDaySession = undefined;
+
+    if (updatedLeave.isHalfDay) {
+      if (
+        !["First Half", "Second Half"].includes(updatedLeave.halfDaySession)
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Select First Half or Second Half" });
+      }
+      if (
+        new Date(updatedLeave.startDate).toDateString() !==
+        new Date(updatedLeave.endDate).toDateString()
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Half day leave must be a single date" });
+      }
+      if (
+        (await calculateLeaveDays(
+          updatedLeave.startDate,
+          updatedLeave.startDate,
+        )) === 0
+      ) {
+        return res.status(400).json({
+          message: "Half day cannot be applied on a weekend or holiday",
+        });
+      }
+    }
+
     if (!updatedLeave.resumeDate) {
       return res.status(400).json({
         message: "Resume date is required",
@@ -1147,14 +1255,14 @@ exports.updateLeave = async (req, res) => {
     });
 
     if (
-      hasLeaveOverlap(existing, updatedLeave.startDate, updatedLeave.endDate)
+      hasLeaveOverlap(existing, updatedLeave.startDate, updatedLeave.endDate, {
+        isHalfDay: updatedLeave.isHalfDay,
+        halfDaySession: updatedLeave.halfDaySession,
+      })
     ) {
       return res.status(400).json({ message: "Overlap with existing leave." });
     }
-    const requestedDays = await calculateLeaveDays(
-      updatedLeave.startDate,
-      updatedLeave.endDate,
-    );
+    const requestedDays = await getLeaveDays(updatedLeave);
     const setting = await LeaveSetting.findOne({
       leaveType: updatedLeave.type,
     });
@@ -1192,7 +1300,7 @@ exports.updateLeave = async (req, res) => {
 
       let taken = 0;
       for (const l of existingLeaves) {
-        taken += await calculateLeaveDays(l.startDate, l.endDate);
+        taken += await getLeaveDays(l);
       }
 
       const totalAvailable =
@@ -1214,7 +1322,7 @@ exports.updateLeave = async (req, res) => {
       });
       let taken = 0;
       for (const l of existingLeaves) {
-        taken += await calculateLeaveDays(l.startDate, l.endDate);
+        taken += await getLeaveDays(l);
       }
 
       const adjustment = await getLeaveTypeAdjustment(
@@ -1389,6 +1497,23 @@ exports.getLeaveBalances = async (req, res) => {
     balances["Compensatory Off"] = { unlimited: true };
 
     res.json(balances);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getLeaveDaysPreview = async (req, res) => {
+  try {
+    const { startDate, endDate, isHalfDay } = req.query;
+    if (!startDate || !endDate) return res.json({ days: 0 });
+
+    if (isHalfDay === "true") {
+      const working = await calculateLeaveDays(startDate, startDate);
+      return res.json({ days: working === 0 ? 0 : 0.5 });
+    }
+
+    const days = await calculateLeaveDays(startDate, endDate);
+    res.json({ days });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -3,7 +3,6 @@ const Employee = require("../models/Employee");
 const { formatDate, startOfDay, endOfDay } = require("../utils/dateHelper");
 const moment = require("moment-timezone");
 
-
 const calculateLeaveDays = async (startDate, endDate) => {
   const start = startOfDay(startDate);
   const end = endOfDay(endDate);
@@ -31,11 +30,25 @@ const calculateLeaveDays = async (startDate, endDate) => {
   return count;
 };
 
-const hasLeaveOverlap = (existingLeaves, newStart, newEnd) => {
+const getLeaveDays = async (l) =>
+  l.isHalfDay ? 0.5 : calculateLeaveDays(l.startDate, l.endDate);
+
+const hasLeaveOverlap = (existingLeaves, newStart, newEnd, newHalf = {}) => {
   const start = new Date(newStart);
   const end = new Date(newEnd);
 
-  return existingLeaves.some((l) => start <= l.endDate && end >= l.startDate);
+  return existingLeaves.some((l) => {
+    const overlaps = start <= l.endDate && end >= l.startDate;
+    if (!overlaps) return false;
+    if (
+      l.isHalfDay &&
+      newHalf.isHalfDay &&
+      l.halfDaySession !== newHalf.halfDaySession
+    ) {
+      return false;
+    }
+    return true;
+  });
 };
 
 const isUserOnLeaveDuring = async (userId, startDate, endDate) => {
@@ -53,6 +66,7 @@ const isUserOnLeaveDuring = async (userId, startDate, endDate) => {
 
 module.exports = {
   calculateLeaveDays,
+  getLeaveDays,
   hasLeaveOverlap,
   isUserOnLeaveDuring,
 };

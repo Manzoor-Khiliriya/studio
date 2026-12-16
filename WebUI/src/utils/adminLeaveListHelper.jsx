@@ -71,6 +71,17 @@ const renderQuotaCell = (balance, colorClass = "text-slate-900", isAccrual = fal
   );
 };
 
+export const LeaveTypeLabel = ({ req }) => (
+  <p className="text-[10px] text-center text-slate-700 font-black uppercase tracking-widest">
+    {req.type}
+    {req.isHalfDay && (
+      <span className="block text-[9px] text-orange-600">
+        Half Day · {req.halfDaySession}
+      </span>
+    )}
+  </p>
+);
+
 export const getAdminLeaveColumns = (role, userId, onAction, onEdit, onDelete) => [
   {
     header: "Employee",
@@ -81,11 +92,7 @@ export const getAdminLeaveColumns = (role, userId, onAction, onEdit, onDelete) =
   {
     header: "Leave Type",
     className: "text-center",
-    render: (req) => (
-      <p className="text-[10px] text-center text-slate-700 font-black uppercase tracking-widest">
-        {req.type}
-      </p>
-    ),
+    render: (req) => <LeaveTypeLabel req={req} />,
   },
   {
     header: "Leave Reason",
@@ -142,7 +149,7 @@ export const getAdminLeaveColumns = (role, userId, onAction, onEdit, onDelete) =
     ),
   },
   {
-    header: "No Of Days",
+    header: "Total No Of Days",
     className: "text-center",
     render: (req) => <p className=" text-center text-slate-700 text-[10px] uppercase font-black">{req.duration || 0} days</p>
   },
@@ -291,7 +298,18 @@ export const getQuotaColumns = (onAdjust) => [
 /**
  * CASUAL & LOP COLUMNS
  */
-export const getCasualLopColumns = () => [
+
+const cutOffDaysColumn = {
+  header: "Cut Off Days",
+  className: "text-center",
+  render: (req) => (
+    <p className="text-center text-[10px] uppercase font-black text-orange-600">
+      {req.daysInRange != null ? `${req.daysInRange} days` : "-"}
+    </p>
+  ),
+};
+
+export const getCasualLopColumns = (showCutOff = false) => [
   {
     header: "Employee",
     render: (r) => (
@@ -301,11 +319,7 @@ export const getCasualLopColumns = () => [
   {
     header: "Leave Type",
     className: "text-center",
-    render: (req) => (
-      <p className="text-[10px] text-center text-slate-700 font-black uppercase tracking-widest">
-        {req.type}
-      </p>
-    ),
+    render: (req) => <LeaveTypeLabel req={req} />,
   },
   {
     header: "Leave Reason",
@@ -364,6 +378,7 @@ export const getCasualLopColumns = () => [
     className: "text-center",
     render: (req) => <p className=" text-center text-slate-700 text-[10px] uppercase font-black">{req.duration || 0} days</p>
   },
+  ...(showCutOff ? [cutOffDaysColumn] : []),
   {
     header: "Status",
     className: "text-center",
@@ -371,82 +386,78 @@ export const getCasualLopColumns = () => [
   },
 ];
 
-export const getCompensatoryOffColumns = () => [
-  {
-    header: "Employee",
-    render: (r) => (
-      <p className="font-black text-slate-900 text-[11px] uppercase">{r.user?.name} {`(${r.user?.employee?.employeeCode ? r.user?.employee?.employeeCode : ''})`}</p>
-    ),
-  },
-  {
-    header: "Leave Type",
-    className: "text-center",
-    render: (req) => (
-      <p className="text-[10px] text-center text-slate-700 font-black uppercase tracking-widest">
-        {req.type}
+export const getCompensatoryOffColumns = (showCutOff = false) => [{
+  header: "Employee",
+  render: (r) => (
+    <p className="font-black text-slate-900 text-[11px] uppercase">{r.user?.name} {`(${r.user?.employee?.employeeCode ? r.user?.employee?.employeeCode : ''})`}</p>
+  ),
+},
+{
+  header: "Leave Type",
+  className: "text-center",
+  render: (req) => <LeaveTypeLabel req={req} />,
+},
+{
+  header: "Leave Reason",
+  className: "text-left",
+  render: (req) => (
+    <p className="text-[10px] text-slate-700 font-black uppercase truncate max-w-[220px] italic">
+      {req.reason || "No operational context provided"}
+    </p>
+  )
+},
+{
+  header: "Requested On",
+  className: "text-center",
+  render: (req) => (
+    <div className="flex items-center justify-center gap-2">
+      <HiOutlineCalendar className="text-orange-500" size={13} />
+      <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
+        {new Date(req.createdAt).toLocaleDateString('en-IN')}
       </p>
-    ),
-  },
-  {
-    header: "Leave Reason",
-    className: "text-left",
-    render: (req) => (
-      <p className="text-[10px] text-slate-700 font-black uppercase truncate max-w-[220px] italic">
-        {req.reason || "No operational context provided"}
+    </div>
+  ),
+},
+{
+  header: "Leave Timeline",
+  className: "text-center",
+  render: (req) => (
+    <div className="flex items-center justify-center gap-2">
+      <HiOutlineCalendar className="text-orange-500" size={13} />
+      <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
+        {new Date(req.startDate).toLocaleDateString('en-IN')} — {new Date(req.endDate).toLocaleDateString('en-IN')}
       </p>
-    )
-  },
-  {
-    header: "Requested On",
-    className: "text-center",
-    render: (req) => (
-      <div className="flex items-center justify-center gap-2">
-        <HiOutlineCalendar className="text-orange-500" size={13} />
-        <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
-          {new Date(req.createdAt).toLocaleDateString('en-IN')}
-        </p>
-      </div>
-    ),
-  },
-  {
-    header: "Leave Timeline",
-    className: "text-center",
-    render: (req) => (
-      <div className="flex items-center justify-center gap-2">
-        <HiOutlineCalendar className="text-orange-500" size={13} />
-        <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
-          {new Date(req.startDate).toLocaleDateString('en-IN')} — {new Date(req.endDate).toLocaleDateString('en-IN')}
-        </p>
-      </div>
-    ),
-  },
-  {
-    header: "Resume Date",
-    className: "text-center",
-    render: (req) => (
-      <div className="flex items-center justify-center gap-2">
-        <HiOutlineCalendar className="text-emerald-500" size={13} />
-        <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
-          {req.resumeDate
-            ? new Date(req.resumeDate).toLocaleDateString("en-IN", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              timeZone: "Asia/Kolkata",
-            })
-            : "Not specified"}
-        </p>
-      </div>
-    ),
-  },
-  {
-    header: "No Of Days",
-    className: "text-center",
-    render: (req) => <p className=" text-center text-slate-700 text-[10px] uppercase font-black">{req.duration || 0} days</p>
-  },
-  {
-    header: "Status",
-    className: "text-center",
-    render: (req) => <div className="text-center"><StatusBadge status={req.status} /></div>,
-  },
+    </div>
+  ),
+},
+{
+  header: "Resume Date",
+  className: "text-center",
+  render: (req) => (
+    <div className="flex items-center justify-center gap-2">
+      <HiOutlineCalendar className="text-emerald-500" size={13} />
+      <p className="text-[10px] text-slate-700 font-black tracking-widest uppercase">
+        {req.resumeDate
+          ? new Date(req.resumeDate).toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            timeZone: "Asia/Kolkata",
+          })
+          : "Not specified"}
+      </p>
+    </div>
+  ),
+},
+{
+  header: "No Of Days",
+  className: "text-center",
+  render: (req) => <p className=" text-center text-slate-700 text-[10px] uppercase font-black">{req.duration || 0} days</p>
+},
+...(showCutOff ? [cutOffDaysColumn] : []),
+{
+  header: "Status",
+  className: "text-center",
+  render: (req) => <div className="text-center"><StatusBadge status={req.status} /></div>,
+},
 ];

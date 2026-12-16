@@ -11,6 +11,7 @@ const { getToday, now } = require("../utils/dateHelper");
 const User = require("../models/User");
 const TaskStatus = require("../models/TaskStatus");
 const { applyProficiency } = require("../utils/userHelpers");
+const { getDefaultTaskProjectTime } = require("../utils/defaultTaskHelper");
 
 const emitEvent = (req, event, data, userIds = []) => {
   const io = req.app.get("socketio");
@@ -258,8 +259,22 @@ exports.updateTask = async (req, res) => {
         taskId: task._id,
       });
     }
-    if (allocatedTime !== undefined) task.allocatedTime = Number(allocatedTime);
+    if (allocatedTime !== undefined && !task.isDefault) {
+      task.allocatedTime = Number(allocatedTime);
+    }
     await task.save();
+
+    // refresh the default task's page when a sibling's hours change
+    if (allocatedTime !== undefined && !task.isDefault) {
+      const defaultTask = await Task.findOne({
+        project: task.project,
+        isDefault: true,
+      }).populate("project");
+      if (defaultTask) {
+        await emitToTask(req, defaultTask, "taskChanged", defaultTask);
+      }
+    }
+
     const updated = await Task.findById(task._id)
       .populate("project")
       .populate({
@@ -564,6 +579,28 @@ exports.getTaskDetail = async (req, res) => {
       });
     }
 
+    let allocatedTimeOverride = task.allocatedTime || 0;
+    let defaultTaskTime = null;
+
+    if (task.isDefault) {
+      const siblings = await Task.find({
+        project: task.project._id,
+        isDefault: { $ne: true },
+      })
+        .select("allocatedTime")
+        .lean();
+
+      allocatedTimeOverride = siblings.reduce(
+        (sum, t) => sum + (Number(t.allocatedTime) || 0),
+        0,
+      );
+
+      defaultTaskTime = await getDefaultTaskProjectTime(
+        task.project._id,
+        task._id,
+      );
+    }
+
     const allocations = await TaskAllocation.find({
       task: task._id,
     })
@@ -592,7 +629,7 @@ exports.getTaskDetail = async (req, res) => {
       isLive: liveUserIds.has(allocation.employee?.user?._id?.toString()),
     }));
 
-    const totalAllocatedSeconds = (task.allocatedTime || 0) * 3600;
+    const totalAllocatedSeconds = allocatedTimeOverride * 3600;
     const contributorMap = new Map();
 
     (task.timeLogs || []).forEach((log) => {
@@ -642,17 +679,30 @@ exports.getTaskDetail = async (req, res) => {
 
     const taskData = {
       ...task.toObject(),
+      allocatedTime: allocatedTimeOverride,
       allocations: allocationsWithLive,
       liveStatus: task?.liveStatus,
-      totalConsumedHours,
-      totalConsumedSeconds,
-      totalRawConsumedSeconds,
-      totalRawConsumedHours,
+      totalConsumedHours:
+        defaultTaskTime?.totalConsumedHours ?? totalConsumedHours,
+      totalConsumedSeconds:
+        defaultTaskTime?.totalConsumedSeconds ?? totalConsumedSeconds,
+      totalRawConsumedSeconds:
+        defaultTaskTime?.totalRawConsumedSeconds ?? totalRawConsumedSeconds,
+      totalRawConsumedHours:
+        defaultTaskTime?.totalRawConsumedHours ?? totalRawConsumedHours,
       stats: {
         totalAssigned: task.assignedTo?.length || 0,
         totalHistoricalContributors: historicalContributors.length,
         historicalContributors,
       },
+      progressPercent:
+        allocatedTimeOverride > 0
+          ? +(
+              ((defaultTaskTime?.totalConsumedHours ?? totalConsumedHours) /
+                allocatedTimeOverride) *
+              100
+            ).toFixed(1)
+          : 0,
     };
 
     return res.status(200).json({

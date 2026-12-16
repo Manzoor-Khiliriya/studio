@@ -27,6 +27,7 @@ import { useSocketEvents } from "../hooks/useSocketEvents";
 import ConfirmModal from "./ConfirmModal";
 import CustomDropdown from "./CustomDropdown";
 import { HiOutlineArrowPath, HiOutlinePlusCircle, HiOutlineXMark } from "react-icons/hi2";
+import { LeaveTypeLabel } from "../utils/adminLeaveListHelper";
 
 export default function MyLeaveSection() {
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -92,11 +93,7 @@ export default function MyLeaveSection() {
     const columns = [
         {
             header: "Leave Type",
-            render: (req) => (
-                <p className="text-[10px] text-slate-700 font-black uppercase tracking-widest">
-                    {req.type}
-                </p>
-            ),
+            render: (req) => <LeaveTypeLabel req={req} />,
         },
         {
             header: "Leave Reason",
@@ -319,13 +316,19 @@ export default function MyLeaveSection() {
                         buttonClass="shadow-sm bg-slate-50 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest rounded-xl text-slate-700 border border-slate-100"
                     />
 
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="flex items-center gap-2 px-3.5 py-2.25 bg-slate-50 border border-slate-100 text-[10px] font-black hover:bg-orange-600 hover:text-white rounded-xl transition-all uppercase tracking-widest shadow-sm shadow-orange-200 cursor-pointer active:scale-95"
-                    >
-                        <HiOutlinePlusCircle size={18} />
-                        <span>Apply Leave</span>
-                    </button>
+                    {data?.canApplyLeave === false ? (
+                        <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-100 text-[10px] font-black uppercase tracking-widest text-amber-700 rounded-xl">
+                            Leave not available during probation
+                        </div>
+                    ) : (
+                        <button
+                            onClick={() => setIsModalOpen(true)}
+                            className="flex items-center gap-2 px-3.5 py-2.25 bg-slate-50 border border-slate-100 text-[10px] font-black hover:bg-orange-600 hover:text-white rounded-xl transition-all uppercase tracking-widest shadow-sm shadow-orange-200 cursor-pointer active:scale-95"
+                        >
+                            <HiOutlinePlusCircle size={18} />
+                            <span>Apply Leave</span>
+                        </button>
+                    )}
 
                     {hasFiltersApplied && (
                         <button

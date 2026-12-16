@@ -217,7 +217,9 @@ export default function TaskModal({
               <input
                 required
                 type="number"
-                className="form-input border-orange-100 focus:border-orange-500 font-bold"
+                disabled={editTask?.isDefault}
+                title={editTask?.isDefault ? "Calculated from the other tasks in this project" : undefined}
+                className="form-input border-orange-100 focus:border-orange-500 font-bold disabled:opacity-60 disabled:cursor-not-allowed"
                 value={formData.allocatedTime}
                 onChange={(e) => setFormData({ ...formData, allocatedTime: e.target.value })}
               />

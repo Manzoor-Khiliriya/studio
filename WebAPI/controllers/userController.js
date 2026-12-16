@@ -11,11 +11,22 @@ const {
 const { now } = require("../utils/dateHelper");
 const DeleteRequest = require("../models/DeleteRequest");
 
+const EMPLOYEE_TYPE_ROLES = [
+  "Employee",
+  "GAD Employee",
+  "Hr Employee",
+  "Manager",
+  "GAD Manager",
+  "Hr Manager",
+];
+const EMPLOYEE_TYPES = ["Probation", "Permanent"];
+
 exports.createUser = async (req, res) => {
   try {
     const {
       name,
       employeeCode,
+      employeeType,
       role,
       email,
       password,
@@ -79,6 +90,14 @@ exports.createUser = async (req, res) => {
       }
     }
 
+    if (EMPLOYEE_TYPE_ROLES.includes(targetRole)) {
+      if (!EMPLOYEE_TYPES.includes(employeeType)) {
+        return res.status(400).json({
+          message: "Employee type is required",
+        });
+      }
+    }
+
     if (manager) {
       const managerUser = await User.findById(manager);
 
@@ -130,6 +149,7 @@ exports.createUser = async (req, res) => {
       employeeData.manager = manager || null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["Manager"].includes(user.role)) {
@@ -140,6 +160,7 @@ exports.createUser = async (req, res) => {
       employeeData.manager = null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["GAD Employee", "Hr Employee"].includes(user.role)) {
@@ -149,6 +170,7 @@ exports.createUser = async (req, res) => {
       employeeData.manager = manager || null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["GAD Manager", "Hr Manager"].includes(user.role)) {
@@ -158,6 +180,7 @@ exports.createUser = async (req, res) => {
       employeeData.manager = null;
       employeeData.admin = admin;
       employeeData.hrManager = role === "Hr Manager" ? user._id : hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (user.role === "Admin") {
@@ -214,6 +237,7 @@ exports.updateUser = async (req, res) => {
       manager,
       admin = [],
       hrManager,
+      employeeType,
     } = req.body;
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -272,6 +296,14 @@ exports.updateUser = async (req, res) => {
       if (!hrManager) {
         return res.status(400).json({
           message: "Hr Manager is required",
+        });
+      }
+    }
+
+    if (EMPLOYEE_TYPE_ROLES.includes(targetRole)) {
+      if (!EMPLOYEE_TYPES.includes(employeeType)) {
+        return res.status(400).json({
+          message: "Employee type (Probation / Permanent) is required",
         });
       }
     }
@@ -347,6 +379,7 @@ exports.updateUser = async (req, res) => {
       mobileNumber: mobileNumber || "",
       dateOfBirth: dateOfBirth || null,
       departments: departments || [],
+      employeeType: null,
     };
 
     if (["Employee"].includes(user.role)) {
@@ -357,6 +390,7 @@ exports.updateUser = async (req, res) => {
       employeeData.manager = manager || null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["Manager"].includes(user.role)) {
@@ -367,6 +401,7 @@ exports.updateUser = async (req, res) => {
       employeeData.manager = null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["GAD Employee", "Hr Employee"].includes(user.role)) {
@@ -376,6 +411,7 @@ exports.updateUser = async (req, res) => {
       employeeData.manager = manager || null;
       employeeData.admin = admin;
       employeeData.hrManager = hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     if (["GAD Manager", "Hr Manager"].includes(user.role)) {
@@ -386,6 +422,7 @@ exports.updateUser = async (req, res) => {
       employeeData.admin = admin;
       employeeData.hrManager =
         user.role === "Hr Manager" ? user._id : hrManager;
+      employeeData.employeeType = employeeType;
     }
 
     await Employee.findOneAndUpdate({ user: user._id }, employeeData, {

@@ -4,7 +4,7 @@ import { toast } from 'react-hot-toast';
 import CommonModal, { InputGroup } from "./CommonModal";
 
 // Import mutations directly into the modal
-import { useApplyLeaveMutation, useGetLeaveBalancesQuery, useUpdateLeaveMutation } from '../services/leaveApi';
+import { useApplyLeaveMutation, useGetLeaveBalancesQuery, useGetLeaveDaysPreviewQuery, useUpdateLeaveMutation } from '../services/leaveApi';
 import CustomDropdown from "./CustomDropdown";
 
 const LeaveModal = ({ isOpen, onClose, initialData }) => {
@@ -14,6 +14,8 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
     endDate: "",
     reason: "",
     resumeDate: "",
+    isHalfDay: false,
+    halfDaySession: "First Half",
   });
 
   const [applyLeave, { isLoading: isApplying }] = useApplyLeaveMutation();
@@ -30,6 +32,30 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
     });
 
   const selectedBalance = balances?.[formData.type];
+  const datesValid =
+    !!formData.startDate &&
+    !!formData.endDate &&
+    formData.endDate >= formData.startDate;
+
+  const { data: daysPreview, isFetching: isDaysLoading } =
+    useGetLeaveDaysPreviewQuery(
+      {
+        startDate: formData.startDate,
+        endDate: formData.endDate,
+        isHalfDay: formData.isHalfDay,
+      },
+      {
+        skip: !isOpen || !datesValid,
+        refetchOnMountOrArgChange: true,
+      },
+    );
+
+  const requestedDays = datesValid ? (daysPreview?.days ?? 0) : 0;
+
+  const remainingAfterRequest =
+    selectedBalance && !selectedBalance.unlimited
+      ? selectedBalance.remaining - requestedDays
+      : null;
 
   useEffect(() => {
     if (initialData && isOpen) {
@@ -41,22 +67,54 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
           ? new Date(initialData.resumeDate).toISOString().split("T")[0]
           : "",
         reason: initialData.reason || "",
+        isHalfDay: !!initialData.isHalfDay,
+        halfDaySession: initialData.halfDaySession || "First Half",
       });
     } else if (isOpen) {
       setFormData({
         type: "Sick Leave", startDate: "", endDate: "", resumeDate: "",
-        reason: ""
+        reason: "", isHalfDay: false, halfDaySession: "First Half",
       });
     }
   }, [initialData, isOpen]);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      // half day: end date always follows start date
+      ...(name === "startDate" && prev.isHalfDay
+        ? { endDate: value, resumeDate: "" }
+        : {}),
+      ...(name === "endDate" ? { resumeDate: "" } : {}),
+    }));
+  };
+
+  const handleHalfDayToggle = (checked) => {
+    setFormData((prev) => ({
+      ...prev,
+      isHalfDay: checked,
+      halfDaySession: "First Half",
+      endDate: checked ? prev.startDate : prev.endDate,
+      resumeDate: "",
+    }));
   };
 
   const handleSubmit = async () => {
     if (!formData.reason) {
       toast.error("Leave reason is required");
+      return;
+    }
+
+    if (isDaysLoading) {
+      toast.error("Calculating leave days, please try again");
+      return;
+    }
+
+    if (formData.isHalfDay && !formData.startDate) {
+      toast.error("Select the half day date");
       return;
     }
 
@@ -69,14 +127,29 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
       return;
     }
 
+    if (
+      selectedBalance &&
+      !selectedBalance.unlimited &&
+      requestedDays > selectedBalance.remaining
+    ) {
+      toast.error(`Not enough ${formData.type} balance for these dates`);
+      return;
+    }
+
     const loadingToast = toast.loading(initialData ? "Updating registry..." : "Filing application...");
 
     try {
+
+      const payload = {
+        ...formData,
+        halfDaySession: formData.isHalfDay ? formData.halfDaySession : undefined,
+      };
+
       if (initialData) {
-        await updateLeave({ id: initialData._id, ...formData }).unwrap();
+        await updateLeave({ id: initialData._id, ...payload }).unwrap();
         toast.success("Leave request updated", { id: loadingToast });
       } else {
-        await applyLeave(formData).unwrap();
+        await applyLeave(payload).unwrap();
         toast.success("Application successfully filed", { id: loadingToast });
       }
       onClose();
@@ -131,22 +204,78 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
               {formData.type}: no balance limit
             </p>
           ) : (
-            <div className="flex items-center justify-between">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                {formData.type} balance
-              </p>
-              <div className="flex items-baseline gap-1">
-                <span
-                  className={`text-2xl font-black tabular-nums ${selectedBalance.remaining <= 0 ? "text-rose-500" : "text-orange-500"
-                    }`}
-                >
-                  {selectedBalance.remaining}
-                </span>
-                <span className="text-[10px] font-black uppercase text-slate-400">
-                  / {selectedBalance.total} days left
-                </span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                  Current {formData.type} balance
+                </p>
+                <p className="text-sm font-black tabular-nums text-orange-500">
+                  {selectedBalance.remaining} days
+                </p>
               </div>
+
+              {datesValid && (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500">
+                      Requested days (excl. weekends & holidays)
+                    </span>
+                    <span className="font-bold text-slate-700">
+                      {isDaysLoading ? "..." : requestedDays}
+                    </span>
+                  </div>
+
+                  {!isDaysLoading && requestedDays === 0 && (
+                    <p className="text-xs font-semibold text-slate-500">
+                      Selected dates fall on a weekend or holiday, so no leave is deducted.
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between border-t border-orange-200 pt-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+                      Balance after request
+                    </span>
+                    <span
+                      className={`text-xl font-black tabular-nums ${!isDaysLoading && remainingAfterRequest < 0
+                          ? "text-rose-500"
+                          : "text-orange-600"
+                        }`}
+                    >
+                      {isDaysLoading ? "..." : `${remainingAfterRequest} days`}
+                    </span>
+                  </div>
+
+                  {!isDaysLoading && remainingAfterRequest < 0 && (
+                    <p className="text-xs font-semibold text-rose-600">
+                      This request exceeds your available balance.
+                    </p>
+                  )}
+                </>
+              )}
             </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-100">
+          <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.isHalfDay}
+              onChange={(e) => handleHalfDayToggle(e.target.checked)}
+              className="accent-orange-500 w-4 h-4 cursor-pointer"
+              title="Click to mark this leave as a half day."
+            />
+            Half Day
+          </label>
+
+          {formData.isHalfDay && (
+            <CustomDropdown
+              value={formData.halfDaySession}
+              onChange={(val) => setFormData({ ...formData, halfDaySession: val })}
+              options={["First Half", "Second Half"]}
+              className="min-w-[140px]"
+              buttonClass="shadow-sm bg-white px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-xl text-slate-700 border border-slate-100"
+            />
           )}
         </div>
 
@@ -171,8 +300,9 @@ const LeaveModal = ({ isOpen, onClose, initialData }) => {
               min={formData.startDate}
               value={formData.endDate}
               onChange={handleChange}
+              disabled={formData.isHalfDay}
               required
-              className="form-input tabular-nums"
+              className="form-input tabular-nums disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </InputGroup>
         </div>

@@ -135,9 +135,12 @@ const AdminTaskPerformancePage = () => {
         <div className="space-y-2 mb-4">
           {projectGroups.length > 0 ? (
             projectGroups.map((group) => {
-              const projectPerc =
-                group.progressPercent ??
-                ((group.totalConsumed / group.totalBudget) * 100 || 0);
+              const projectPerc = Number(
+                (
+                  group.progressPercent ??
+                  ((group.totalConsumed / group.totalBudget) * 100 || 0)
+                ).toFixed(1)
+              );
               const isProjectOver = projectPerc > 100;
               const isExpanded = expandedProject === group._id;
 
@@ -287,7 +290,7 @@ const AdminTaskPerformancePage = () => {
                                   <span
                                     className={`text-[10px] font-black tabular-nums min-w-[30px] text-right ${isTaskOver ? "text-rose-500" : "text-slate-900"}`}
                                   >
-                                    {taskPerc.toFixed(0)}%
+                                    {taskPerc.toFixed(1)}%
                                   </span>
                                 </div>
 
@@ -306,7 +309,7 @@ const AdminTaskPerformancePage = () => {
                                   {isTaskOver ? (
                                     <div className="text-right bg-rose-50 px-2 rounded border border-rose-100">
                                       <span className="block text-[6px] font-black text-rose-500 uppercase italic">
-                                        Over 
+                                        Over
                                       </span>
 
                                       <span className="text-[10px] font-black text-rose-600">

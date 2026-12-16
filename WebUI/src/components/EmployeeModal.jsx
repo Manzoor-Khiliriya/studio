@@ -26,7 +26,7 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
     proficiency: "100", joinedDate: getToday(), dailyWorkLimit: "9",
     mobileNumber: "",
     dateOfBirth: "", manager: "",
-    admin: [], hrManager: ""
+    admin: [], hrManager: "", employeeType: "Probation"
   });
 
   const isEditing = !!editData;
@@ -115,6 +115,7 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
           editData?.hrManager && typeof editData.hrManager === "object"
             ? editData.hrManager._id
             : "",
+        employeeType: editData?.employeeType || "",
       });
     } else if (isOpen) {
       setFormData({
@@ -122,7 +123,7 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
         email: "", password: "", designation: "", departments: [],
         proficiency: "100", joinedDate: getToday(), dailyWorkLimit: "9",
         mobileNumber: "", dateOfBirth: "", manager: "",
-        admin: [], hrManager: ""
+        admin: [], hrManager: "", employeeType: "Probation"
       });
     }
   }, [editData, isOpen]);
@@ -158,6 +159,10 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
   const handleSubmit = async () => {
     if (formData.role !== "Admin" && !formData.employeeCode) {
       return toast.error("Please enter an employee code");
+    }
+
+    if (formData.role !== "Admin" && !formData.employeeType) {
+      return toast.error("Please select employee type");
     }
 
     if (!formData.designation) {
@@ -198,6 +203,7 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
           }
           : {
             ...formData,
+            employeeType: formData.employeeType,
             proficiency: Number(formData.proficiency),
             dailyWorkLimit: Number(formData.dailyWorkLimit),
             email: formData.email.toLowerCase(),
@@ -480,7 +486,9 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
         </div>
 
         {formData.role !== "Admin" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            className={`grid grid-cols-1 gap-4 md:grid-cols-3`}
+          >
             <InputGroup label="Date of Birth">
               <HiOutlineCake className="input-icon" />
               <input type="date" name="dateOfBirth" value={formData.dateOfBirth} onChange={handleChange} className="form-input" />
@@ -488,6 +496,21 @@ export default function EmployeeModal({ isOpen, onClose, editData = null, role =
             <InputGroup label="Onboarding Date *">
               <HiOutlineCalendarDays className="input-icon" />
               <input required type="date" name="joinedDate" value={formData.joinedDate} onChange={handleChange} className="form-input" />
+            </InputGroup>
+
+            <InputGroup label="Employee Type *">
+              <HiOutlineUser className="input-icon" />
+              <CustomDropdown
+                value={formData.employeeType}
+                onChange={(val) => setFormData({ ...formData, employeeType: val })}
+                options={[
+                  { label: "Probation", value: "Probation" },
+                  { label: "Permanent", value: "Permanent" },
+                ]}
+                className="w-full"
+                buttonClass="form-input text-xs font-bold pl-10"
+                placeholder="Select Type"
+              />
             </InputGroup>
           </div>
         )}

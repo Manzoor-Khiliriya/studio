@@ -23,10 +23,11 @@ const formatHoursAndMinutes = (hours) => {
 };
 
 const renderUtilization = (task) => {
-  const progress = Math.min(
-    Math.max(Number(task.progressPercent) || 0, 0),
-    100
+  const progress = Math.max(
+    Number(task.progressPercent) || 0,
+    0
   );
+
   const isWarning = task.isOverBudget || progress > 90;
 
   return (
@@ -44,7 +45,7 @@ const renderUtilization = (task) => {
           className={`text-[10px] font-black ${isWarning ? "text-rose-600" : "text-emerald-600"
             }`}
         >
-          {Math.round(progress)}%
+          {progress.toFixed(1)}%
         </span>
       </div>
 
@@ -54,8 +55,8 @@ const renderUtilization = (task) => {
             ? "bg-rose-500 animate-pulse"
             : "bg-emerald-500"
             }`}
-          style={{ width: `${progress}%` }}
-        />
+          style={{ width: `${Math.min(progress, 100)}%` }}
+           />
       </div>
     </div>
   );
